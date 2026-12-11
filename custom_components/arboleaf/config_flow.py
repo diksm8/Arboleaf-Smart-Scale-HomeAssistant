@@ -14,7 +14,7 @@ from homeassistant.components import bluetooth
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.helpers import selector
 
-from . import DOMAIN
+from . import DOMAIN, PENDING_SCALES
 from .scale import Scale
 
 CONF_NAME = "name"
@@ -59,9 +59,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     name = service_info.name or "QN-KS"
                     await self.async_set_unique_id(address)
                     self._abort_if_unique_id_configured()
-                    if await self._async_check_device(
+                    scale = await self._async_connect_scale(
                         address, name, service_info.device
-                    ):
+                    )
+                    if scale is not None:
+                        self._cache_scale(address, scale)
                         return self.async_create_entry(
                             title=name,
                             data={CONF_ADDRESS: address, CONF_NAME: name},
@@ -70,7 +72,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             elif manual_address:
                 await self.async_set_unique_id(manual_address)
                 self._abort_if_unique_id_configured()
-                if await self._async_check_device(manual_address, "QN-KS"):
+                scale = await self._async_connect_scale(
+                    manual_address, "QN-KS"
+                )
+                if scale is not None:
+                    self._cache_scale(manual_address, scale)
                     return self.async_create_entry(
                         title="Arboleaf Smart Scale",
                         data={
@@ -110,10 +116,10 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def _async_check_device(
+    async def _async_connect_scale(
         self, address: str, name: str, device: BLEDevice | None = None
-    ) -> bool:
-        """Verify the selected scale can connect before creating an entry."""
+    ) -> Scale | None:
+        """Connect to a scale before creating an entry."""
         if device is None:
             device = bluetooth.async_ble_device_from_address(
                 self.hass, address, connectable=True
@@ -123,10 +129,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "No connectable Bluetooth device found for Arboleaf scale at %s",
                 address,
             )
-            return False
+            return None
 
         scale = Scale(device_name=name)
-        connected = False
         try:
             connected = await scale.connect(device)
         except BleakError:
@@ -135,19 +140,25 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 address,
                 exc_info=True,
             )
-        finally:
             try:
                 await scale.disconnect()
             except BleakError:
                 _LOGGER.exception(
                     "Failed to disconnect from Arboleaf scale at %s", address
                 )
-                connected = False
+            return None
 
         if not connected:
             _LOGGER.debug(
                 "Arboleaf scale at %s did not expose the expected BLE service",
                 address,
             )
+            return None
 
-        return connected
+        return scale
+
+    def _cache_scale(self, address: str, scale: Scale) -> None:
+        """Pass the validated connection to config-entry setup."""
+        self.hass.data.setdefault(DOMAIN, {}).setdefault(PENDING_SCALES, {})[
+            address
+        ] = scale

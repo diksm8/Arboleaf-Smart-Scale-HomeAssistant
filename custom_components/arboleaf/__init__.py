@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
 DOMAIN = "arboleaf"
 PLATFORMS = ("sensor", "button")
+PENDING_SCALES = "pending_scales"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -24,26 +25,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .scale import Scale
 
     platforms = [Platform(platform) for platform in PLATFORMS]
-    service_info = bluetooth.async_last_service_info(
-        hass, address, connectable=True
-    )
-    if service_info is None:
-        raise ConfigEntryNotReady(
-            f"Arboleaf scale at {address} is not available over Bluetooth"
-        )
+    domain_data = hass.data.setdefault(DOMAIN, {})
+    pending_scales = domain_data.get(PENDING_SCALES, {})
+    scale = pending_scales.pop(address, None)
+    if not pending_scales:
+        domain_data.pop(PENDING_SCALES, None)
 
-    scale = Scale(device_name=entry.data["name"])
-    try:
-        connected = await scale.connect(service_info.device)
-    except BleakError as err:
-        await scale.disconnect()
-        raise ConfigEntryNotReady(
-            f"Could not connect to Arboleaf scale at {address}"
-        ) from err
-    if not connected:
-        raise ConfigEntryNotReady(
-            f"Could not connect to Arboleaf scale at {address}"
+    if scale is None or not scale.client or not scale.client.is_connected:
+        if scale is not None:
+            await scale.disconnect()
+
+        service_info = bluetooth.async_last_service_info(
+            hass, address, connectable=True
         )
+        if service_info is None:
+            raise ConfigEntryNotReady(
+                f"Arboleaf scale at {address} is not available over Bluetooth"
+            )
+
+        scale = Scale(device_name=entry.data["name"])
+        try:
+            connected = await scale.connect(service_info.device)
+        except BleakError as err:
+            await scale.disconnect()
+            raise ConfigEntryNotReady(
+                f"Could not connect to Arboleaf scale at {address}"
+            ) from err
+        if not connected:
+            raise ConfigEntryNotReady(
+                f"Could not connect to Arboleaf scale at {address}"
+            )
 
     try:
         await scale.set_unit("g")
