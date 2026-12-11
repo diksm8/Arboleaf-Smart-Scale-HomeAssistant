@@ -1,0 +1,86 @@
+"""Arboleaf Smart Scale Home Assistant integration."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+
+DOMAIN = "arboleaf"
+PLATFORMS = ("sensor", "button")
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    address = entry.data["address"]
+    from homeassistant.components import bluetooth
+    from homeassistant.const import Platform
+    from homeassistant.exceptions import ConfigEntryNotReady
+
+    from bleak.exc import BleakError
+
+    from .coordinator import ArboleafScaleCoordinator
+    from .scale import Scale
+
+    platforms = [Platform(platform) for platform in PLATFORMS]
+    device = bluetooth.async_ble_device_from_address(
+        hass, address, connectable=True
+    )
+    if device is None:
+        raise ConfigEntryNotReady(
+            f"Arboleaf scale at {address} is not available over Bluetooth"
+        )
+
+    scale = Scale(device_name=entry.data["name"])
+    try:
+        connected = await scale.connect(device)
+    except BleakError as err:
+        await scale.disconnect()
+        raise ConfigEntryNotReady(
+            f"Could not connect to Arboleaf scale at {address}"
+        ) from err
+    if not connected:
+        raise ConfigEntryNotReady(
+            f"Could not connect to Arboleaf scale at {address}"
+        )
+
+    try:
+        await scale.set_unit("g")
+        await scale.set_micromeasure()
+        coordinator = ArboleafScaleCoordinator(hass, scale)
+    except BleakError as err:
+        await scale.disconnect()
+        raise ConfigEntryNotReady(
+            f"Could not initialize Arboleaf scale at {address}"
+        ) from err
+    except Exception:
+        await scale.disconnect()
+        raise
+
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, platforms)
+    except Exception:
+        hass.data[DOMAIN].pop(entry.entry_id, None)
+        scale.set_weight_callback(None)
+        await scale.disconnect()
+        raise
+
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    from homeassistant.const import Platform
+
+    from .coordinator import ArboleafScaleCoordinator
+
+    platforms = [Platform(platform) for platform in PLATFORMS]
+    if not await hass.config_entries.async_unload_platforms(entry, platforms):
+        return False
+
+    coordinator = hass.data[DOMAIN].pop(entry.entry_id)
+    coordinator.scale.set_weight_callback(None)
+    coordinator.scale.set_connection_callback(None)
+    await coordinator.scale.disconnect()
+    return True

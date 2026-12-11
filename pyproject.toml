@@ -1,0 +1,18 @@
+[project]
+name = "arboleaf-smart-scale"
+version = "0.1.0"
+description = "Simple Python library for the Arboleaf Smart Scale using BLE"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+    { name = "Jonas Blanck" },
+]
+license = { text = "MIT" }
+dependencies = [
+    "bleak>=2.0.0",
+    "paho-mqtt>=2.1.0",
+]
+
+[tool.setuptools]
+packages = ["custom_components", "custom_components.arboleaf"]
+py-modules = ["scale"]

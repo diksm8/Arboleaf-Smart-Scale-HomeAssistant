@@ -1,0 +1,42 @@
+"""Coordinator for push updates from the Arboleaf scale."""
+
+from __future__ import annotations
+
+import logging
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+
+from .scale import Scale
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class ArboleafScaleCoordinator(DataUpdateCoordinator[float | None]):
+    """Forward BLE weight notifications to Home Assistant entities."""
+
+    def __init__(self, hass: HomeAssistant, scale: Scale) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            name="Arboleaf Smart Scale",
+            update_interval=None,
+        )
+        self.scale = scale
+        self.connected = bool(scale.client and scale.client.is_connected)
+        self.scale.set_weight_callback(self._handle_weight)
+        self.scale.set_connection_callback(self._handle_connection)
+
+    def _handle_weight(self, weight: float) -> None:
+        self.async_set_updated_data(weight)
+
+    def _handle_connection(self, connected: bool) -> None:
+        self.connected = connected
+        self.async_set_updated_data(self.data)
+
+    async def async_tare(self) -> None:
+        """Tare the scale or report that its BLE connection is unavailable."""
+        if not self.connected:
+            raise HomeAssistantError("The Arboleaf scale is not connected")
+        await self.scale.tare()

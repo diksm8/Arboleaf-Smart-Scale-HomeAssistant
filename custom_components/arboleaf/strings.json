@@ -1,0 +1,19 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to an Arboleaf scale",
+        "description": "Enter the Bluetooth address of your scale.",
+        "data": {
+          "address": "Bluetooth address"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Enter a Bluetooth address."
+    },
+    "abort": {
+      "already_configured": "This scale is already configured."
+    }
+  }
+}
