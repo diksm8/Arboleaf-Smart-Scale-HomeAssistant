@@ -7,8 +7,8 @@ Low Energy (BLE). Confirmed working with model CK10A.
 
 - Live weight sensor reported in grams.
 - Tare button.
-- Bluetooth discovery for scales advertising the `QN-KS` name, with manual
-  Bluetooth-address setup as a fallback.
+- Setup lists currently available, connectable scales advertising the `QN-KS`
+  name for selection, with manual Bluetooth-address entry as a fallback.
 
 Home Assistant must have Bluetooth configured and be within range of the
 scale.

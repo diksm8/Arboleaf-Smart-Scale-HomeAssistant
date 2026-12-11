@@ -3,14 +3,18 @@
     "step": {
       "user": {
         "title": "Connect to an Arboleaf scale",
-        "description": "Enter the Bluetooth address of your scale.",
+        "description": "Select a currently available scale or enter its Bluetooth address.",
         "data": {
-          "address": "Bluetooth address"
+          "address": "Detected scale",
+          "manual_address": "Bluetooth address (manual)"
         }
       }
     },
     "error": {
-      "invalid_address": "Enter a Bluetooth address."
+      "device_not_available": "That scale is no longer available. Select it again or enter its address.",
+      "invalid_address": "Enter a Bluetooth address.",
+      "select_device": "Select a detected scale or enter its Bluetooth address.",
+      "select_one": "Select a detected scale or enter an address, not both."
     },
     "abort": {
       "already_configured": "This scale is already configured."

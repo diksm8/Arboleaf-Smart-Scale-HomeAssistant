@@ -8,10 +8,5 @@
   "issue_tracker": "https://github.com/diksm8/Arboleaf-Smart-Scale-HomeAssistant/issues",
   "integration_type": "device",
   "iot_class": "local_push",
-  "version": "0.1.0",
-  "bluetooth": [
-    {
-      "local_name": "QN-KS*"
-    }
-  ]
+  "version": "0.1.0"
 }
