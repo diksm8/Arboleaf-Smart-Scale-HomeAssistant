@@ -11,6 +11,7 @@
       }
     },
     "error": {
+      "cannot_connect": "Could not connect to that scale. Wake it and try again.",
       "device_not_available": "That scale is no longer available. Select it again or enter its address.",
       "invalid_address": "Enter a Bluetooth address.",
       "select_device": "Select a detected scale or enter its Bluetooth address.",

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+
 import voluptuous as vol
+
+from bleak.exc import BleakError
 
 from homeassistant import config_entries
 from homeassistant.components import bluetooth
@@ -10,9 +14,12 @@ from homeassistant.const import CONF_ADDRESS
 from homeassistant.helpers import selector
 
 from . import DOMAIN
+from .scale import Scale
 
 CONF_NAME = "name"
 CONF_MANUAL_ADDRESS = "manual_address"
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -51,20 +58,24 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     name = service_info.name or "QN-KS"
                     await self.async_set_unique_id(address)
                     self._abort_if_unique_id_configured()
-                    return self.async_create_entry(
-                        title=name,
-                        data={CONF_ADDRESS: address, CONF_NAME: name},
-                    )
+                    if await self._async_check_device(address, name):
+                        return self.async_create_entry(
+                            title=name,
+                            data={CONF_ADDRESS: address, CONF_NAME: name},
+                        )
+                    errors["base"] = "cannot_connect"
             elif manual_address:
                 await self.async_set_unique_id(manual_address)
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(
-                    title="Arboleaf Smart Scale",
-                    data={
-                        CONF_ADDRESS: manual_address,
-                        CONF_NAME: "QN-KS",
-                    },
-                )
+                if await self._async_check_device(manual_address, "QN-KS"):
+                    return self.async_create_entry(
+                        title="Arboleaf Smart Scale",
+                        data={
+                            CONF_ADDRESS: manual_address,
+                            CONF_NAME: "QN-KS",
+                        },
+                    )
+                errors["base"] = "cannot_connect"
             else:
                 errors["base"] = (
                     "invalid_address" if manual_value is not None else "select_device"
@@ -95,3 +106,32 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(schema_fields),
             errors=errors,
         )
+
+    async def _async_check_device(self, address: str, name: str) -> bool:
+        """Verify the selected scale can connect before creating an entry."""
+        device = bluetooth.async_ble_device_from_address(
+            self.hass, address, connectable=True
+        )
+        if device is None:
+            return False
+
+        scale = Scale(device_name=name)
+        connected = False
+        try:
+            connected = await scale.connect(device)
+        except BleakError:
+            _LOGGER.debug(
+                "Could not connect to Arboleaf scale at %s",
+                address,
+                exc_info=True,
+            )
+        finally:
+            try:
+                await scale.disconnect()
+            except BleakError:
+                _LOGGER.exception(
+                    "Failed to disconnect from Arboleaf scale at %s", address
+                )
+                connected = False
+
+        return connected
