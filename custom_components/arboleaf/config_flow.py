@@ -6,6 +6,7 @@ import logging
 
 import voluptuous as vol
 
+from bleak import BLEDevice
 from bleak.exc import BleakError
 
 from homeassistant import config_entries
@@ -58,7 +59,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     name = service_info.name or "QN-KS"
                     await self.async_set_unique_id(address)
                     self._abort_if_unique_id_configured()
-                    if await self._async_check_device(address, name):
+                    if await self._async_check_device(
+                        address, name, service_info.device
+                    ):
                         return self.async_create_entry(
                             title=name,
                             data={CONF_ADDRESS: address, CONF_NAME: name},
@@ -107,11 +110,14 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def _async_check_device(self, address: str, name: str) -> bool:
+    async def _async_check_device(
+        self, address: str, name: str, device: BLEDevice | None = None
+    ) -> bool:
         """Verify the selected scale can connect before creating an entry."""
-        device = bluetooth.async_ble_device_from_address(
-            self.hass, address, connectable=True
-        )
+        if device is None:
+            device = bluetooth.async_ble_device_from_address(
+                self.hass, address, connectable=True
+            )
         if device is None:
             _LOGGER.debug(
                 "No connectable Bluetooth device found for Arboleaf scale at %s",
