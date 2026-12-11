@@ -24,17 +24,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .scale import Scale
 
     platforms = [Platform(platform) for platform in PLATFORMS]
-    device = bluetooth.async_ble_device_from_address(
+    service_info = bluetooth.async_last_service_info(
         hass, address, connectable=True
     )
-    if device is None:
+    if service_info is None:
         raise ConfigEntryNotReady(
             f"Arboleaf scale at {address} is not available over Bluetooth"
         )
 
     scale = Scale(device_name=entry.data["name"])
     try:
-        connected = await scale.connect(device)
+        connected = await scale.connect(service_info.device)
     except BleakError as err:
         await scale.disconnect()
         raise ConfigEntryNotReady(
