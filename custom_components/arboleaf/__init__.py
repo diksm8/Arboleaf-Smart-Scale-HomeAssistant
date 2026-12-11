@@ -9,8 +9,12 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 DOMAIN = "arboleaf"
-PLATFORMS = ("sensor", "binary_sensor", "button")
+PLATFORMS = ("sensor", "binary_sensor", "button", "select", "switch")
 PENDING_SCALES = "pending_scales"
+CONF_HIGH_PRECISION = "high_precision"
+CONF_KEEP_AWAKE_MINUTES = "keep_awake_minutes"
+DEFAULT_HIGH_PRECISION = True
+DEFAULT_KEEP_AWAKE_MINUTES = 2
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -57,7 +61,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             )
 
     try:
-        await scale.set_micromeasure()
+        await scale.set_micromeasure(
+            entry.options.get(CONF_HIGH_PRECISION, DEFAULT_HIGH_PRECISION)
+        )
+        await scale.set_keep_awake(
+            entry.options.get(
+                CONF_KEEP_AWAKE_MINUTES, DEFAULT_KEEP_AWAKE_MINUTES
+            )
+        )
         coordinator = ArboleafScaleCoordinator(hass, scale)
     except BleakError as err:
         await scale.disconnect()

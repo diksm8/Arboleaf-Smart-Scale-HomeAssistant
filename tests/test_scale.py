@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import AsyncMock
 
-from custom_components.arboleaf.scale import Scale, format_display_reading
+from custom_components.arboleaf.scale import Scale, build_cmd, format_display_reading
 
 
 class ScaleWeightTests(unittest.TestCase):
@@ -50,7 +51,7 @@ class ScaleWeightTests(unittest.TestCase):
         self.assertEqual(statuses[0].stable, True)
         self.assertEqual(statuses[0].tare, False)
         self.assertEqual(statuses[1].stable, False)
-        self.assertEqual(statuses[2].stable, False)
+        self.assertEqual(statuses[2].stable, None)
         self.assertEqual(statuses[2].tare, True)
         self.assertEqual(statuses[2].overweight, True)
 
@@ -70,6 +71,65 @@ class ScaleWeightTests(unittest.TestCase):
         scale._notification_handler(None, self.make_notification(0xFF, 0x01, 125))
 
         self.assertEqual(readings, [12.5, None])
+
+
+class ScaleUnitCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def test_display_unit_options_send_expected_commands(self):
+        for option, unit_value in (
+            ("g", 1),
+            ("ml", 2),
+            ("ml milk", 4),
+            ("fl.oz", 8),
+            ("lb:oz", 16),
+        ):
+            with self.subTest(option=option):
+                scale = Scale()
+                scale.write_command = AsyncMock()
+
+                await scale.set_unit(option)
+
+                scale.write_command.assert_awaited_once_with(
+                    build_cmd(19, unit_value, 0)
+                )
+
+    async def test_micromeasure_toggle_sends_requested_state(self):
+        scale = Scale()
+        scale.write_command = AsyncMock()
+
+        await scale.set_micromeasure(False)
+        scale.write_command.assert_awaited_once_with(build_cmd(33, 0, 0))
+
+        scale.write_command.reset_mock()
+        await scale.set_micromeasure(True)
+        scale.write_command.assert_awaited_once_with(build_cmd(33, 1, 0))
+
+    async def test_keep_awake_supports_only_app_timeout_values(self):
+        for minutes, units in (
+            (2, 4),
+            (3.5, 7),
+            (5, 10),
+            (10, 20),
+            (20, 40),
+            (30, 60),
+        ):
+            with self.subTest(minutes=minutes):
+                scale = Scale()
+                scale.write_command = AsyncMock()
+
+                await scale.set_keep_awake(minutes)
+
+                scale.write_command.assert_awaited_once_with(
+                    build_cmd(25, 0, units)
+                )
+
+    async def test_keep_awake_rejects_other_timeout_values(self):
+        scale = Scale()
+        scale.write_command = AsyncMock()
+
+        with self.assertRaises(ValueError):
+            await scale.set_keep_awake(4)
+
+        scale.write_command.assert_not_awaited()
 
 
 if __name__ == "__main__":

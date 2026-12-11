@@ -52,3 +52,21 @@ class ArboleafScaleCoordinator(DataUpdateCoordinator[float | None]):
         if not self.connected:
             raise HomeAssistantError("The Arboleaf scale is not connected")
         await self.scale.tare()
+
+    async def async_set_unit(self, unit: str) -> None:
+        """Set the scale's displayed unit."""
+        if not self.connected:
+            raise HomeAssistantError("The Arboleaf scale is not connected")
+        await self.scale.set_unit(unit)
+
+    async def async_set_micromeasure(self, enabled: bool) -> None:
+        """Set whether high-precision mode is enabled."""
+        if not self.connected:
+            raise HomeAssistantError("The Arboleaf scale is not connected")
+        await self.scale.set_micromeasure(enabled)
+
+    async def async_set_keep_awake(self, minutes: float) -> None:
+        """Set how long the scale remains awake."""
+        if not self.connected:
+            raise HomeAssistantError("The Arboleaf scale is not connected")
+        await self.scale.set_keep_awake(minutes)

@@ -41,6 +41,7 @@ WEIGHT_STATUSES = {
 STABLE_STATUSES = {0xB8, 0xBA, 0xA8, 0xAB, 0xB9, 0xBB, 0xA9}
 TARE_STATUSES = {0xAB, 0xA3, 0xB9, 0xB1, 0xA1, 0xB3, 0xBB, 0xA9}
 OVERWEIGHT_STATUSES = {0xA4, 0xA5}
+VALID_TIMEOUT_MINUTES = (2.0, 3.5, 5.0, 10.0, 20.0, 30.0)
 
 
 @dataclass(frozen=True)
@@ -145,7 +146,7 @@ class Scale:
             self.last_status_code = data[8]
             self._set_status(
                 ScaleStatus(
-                    stable=False,
+                    stable=None,
                     tare=data[8] == 0xA5,
                     overweight=True,
                 )
@@ -231,8 +232,11 @@ class Scale:
             "g": 1,
             "ml": 2,
             "ml_liq": 4,
+            "ml milk": 4,
             "floz": 8,
-            "oz": 16
+            "fl.oz": 8,
+            "oz": 16,
+            "lb:oz": 16,
         }
         if isinstance(unit, str):
             unit_value = unit_map.get(unit.lower())
@@ -246,12 +250,20 @@ class Scale:
             raise TypeError(f"Unit must be str or int, got {type(unit)}")
         await self.write_command(build_cmd(19, unit_value, 0))
     
-    async def set_micromeasure(self):
-        await self.write_command(build_cmd(33, 1, 0))
+    async def set_micromeasure(self, enabled: bool = True) -> None:
+        await self.write_command(build_cmd(33, int(enabled), 0))
     
-    async def set_keep_awake(self, minutes):
-        high_byte = (minutes * 2) >> 8
-        low_byte = (minutes * 2) & 255
+    async def set_keep_awake(self, minutes: float) -> None:
+        timeout_units = float(minutes) * 2
+        if float(minutes) not in VALID_TIMEOUT_MINUTES:
+            raise ValueError(
+                f"Timeout must be one of {VALID_TIMEOUT_MINUTES} minutes"
+            )
+        if not timeout_units.is_integer():
+            raise ValueError("Timeout must be representable in half-minute units")
+        timeout_units = int(timeout_units)
+        high_byte = timeout_units >> 8
+        low_byte = timeout_units & 255
         await self.write_command(build_cmd(25, high_byte, low_byte))
         
     async def turn_off(self):

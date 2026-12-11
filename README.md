@@ -8,13 +8,20 @@ Low Energy (BLE). Confirmed working with model CK10A.
 - Live weight sensor reported in grams.
 - Display Reading sensor formatted in the scale's selected unit.
 - Display Unit sensor reflecting the unit currently selected on the scale.
-- Stable / Not Stable, Tare Active, and Overweight status sensors.
+- Unit selector under device controls.
+- Moving / Not Moving, Tare Active, and Overweight status sensors.
+- Experimental diagnostic controls for high-precision mode and timeout.
 - Tare button.
 - Setup lists currently available, connectable scales advertising the `QN-KS`
   name for selection, with manual Bluetooth-address entry as a fallback.
 
 Home Assistant must have Bluetooth configured and be within range of the
 scale.
+
+The diagnostic high-precision and timeout controls are experimental because the
+scale does not report those settings. Their states show the last requested
+values, which are reapplied on setup. The timeout defaults to 2 minutes and
+can be set to 2, 3.5, 5, 10, 20, or 30 minutes.
 
 ## Install with HACS
 

@@ -41,6 +41,7 @@ class ArboleafWeightSensor(
     _attr_device_class = SensorDeviceClass.WEIGHT
     _attr_native_unit_of_measurement = UnitOfMass.GRAMS
     _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
     _attr_has_entity_name = True
     _attr_name = "Weight"
 

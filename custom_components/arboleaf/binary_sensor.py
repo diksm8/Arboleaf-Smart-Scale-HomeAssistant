@@ -23,7 +23,7 @@ async def async_setup_entry(
     coordinator: ArboleafScaleCoordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
         [
-            ArboleafStableBinarySensor(coordinator, entry),
+        ArboleafMovementBinarySensor(coordinator, entry),
             ArboleafTareBinarySensor(coordinator, entry),
             ArboleafOverweightBinarySensor(coordinator, entry),
         ]
@@ -64,22 +64,31 @@ class ArboleafStatusBinarySensor(
         )
 
 
-class ArboleafStableBinarySensor(ArboleafStatusBinarySensor):
-    """Report whether the displayed weight is stable."""
+class ArboleafMovementBinarySensor(ArboleafStatusBinarySensor):
+    """Report whether the scale is moving."""
 
     _attr_device_class = BinarySensorDeviceClass.RUNNING
 
     def __init__(
         self, coordinator: ArboleafScaleCoordinator, entry: ConfigEntry
     ) -> None:
-        super().__init__(coordinator, entry, "Stable / Not Stable", "stable")
+        super().__init__(coordinator, entry, "Moving / Not Moving", "stable")
 
     @property
     def is_on(self) -> bool | None:
-        """Return true for a stable measurement."""
-        if self.coordinator.status is None:
+        """Return true while the scale is moving."""
+        if self.coordinator.status is None or self.coordinator.status.stable is None:
             return None
-        return self.coordinator.status.stable
+        return not self.coordinator.status.stable
+
+    @property
+    def available(self) -> bool:
+        """Only report movement when the scale provides a stability state."""
+        return (
+            super().available
+            and self.coordinator.status is not None
+            and self.coordinator.status.stable is not None
+        )
 
 
 class ArboleafTareBinarySensor(ArboleafStatusBinarySensor):
