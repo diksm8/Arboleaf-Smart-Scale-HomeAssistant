@@ -17,7 +17,7 @@ scale.
 
 1. In HACS, open **Integrations** and select **Custom repositories** from the
    top-right menu.
-2. Add `https://github.com/blanck/arboleaf` and choose **Integration** as the
+2. Add `https://github.com/diksm8/Arboleaf-Smart-Scale-HomeAssistant` and choose **Integration** as the
    category.
 3. Find **Arboleaf Smart Scale** in HACS and download it.
 4. Restart Home Assistant.
