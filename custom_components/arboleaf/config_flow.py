@@ -113,6 +113,10 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self.hass, address, connectable=True
         )
         if device is None:
+            _LOGGER.debug(
+                "No connectable Bluetooth device found for Arboleaf scale at %s",
+                address,
+            )
             return False
 
         scale = Scale(device_name=name)
@@ -133,5 +137,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     "Failed to disconnect from Arboleaf scale at %s", address
                 )
                 connected = False
+
+        if not connected:
+            _LOGGER.debug(
+                "Arboleaf scale at %s did not expose the expected BLE service",
+                address,
+            )
 
         return connected
