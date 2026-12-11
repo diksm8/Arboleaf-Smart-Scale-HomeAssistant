@@ -1,8 +1,85 @@
 from bleak import BLEDevice, BleakScanner, BleakClient
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
+
+UNIT_LABELS = {
+    0x01: "g",
+    0x02: "ml",
+    0x04: "ml milk",
+    0x08: "fl.oz",
+    0x10: "lb:oz",
+}
+
+DISPLAY_UNIT_FACTORS = {
+    "g": 1.0,
+    "ml": 1.0,
+    "ml milk": 0.9708045977011494,
+    "fl.oz": 0.035264367816092,
+    "lb:oz": 0.03527396195,
+}
+
+WEIGHT_STATUSES = {
+    0xB8: (False, True),
+    0xB0: (False, True),
+    0xB2: (True, True),
+    0xBA: (True, True),
+    0xB9: (False, True),
+    0xB1: (False, True),
+    0xB3: (True, True),
+    0xBB: (True, True),
+    0xA8: (False, False),
+    0xA0: (False, False),
+    0xAB: (True, False),
+    0xA3: (True, False),
+    0xA1: (False, False),
+    0xA9: (False, False),
+}
+
+STABLE_STATUSES = {0xB8, 0xBA, 0xA8, 0xAB, 0xB9, 0xBB, 0xA9}
+TARE_STATUSES = {0xAB, 0xA3, 0xB9, 0xB1, 0xA1, 0xB3, 0xBB, 0xA9}
+OVERWEIGHT_STATUSES = {0xA4, 0xA5}
+
+
+@dataclass(frozen=True)
+class ScaleStatus:
+    """Status flags reported with a scale measurement."""
+
+    stable: bool | None
+    tare: bool
+    overweight: bool
+
+
+def format_display_reading(weight: float | None, unit: str | None) -> str | None:
+    """Format a gram measurement in the unit currently shown by the scale."""
+    if weight is None or unit is None:
+        return None
+
+    factor = DISPLAY_UNIT_FACTORS.get(unit)
+    if factor is None:
+        return None
+
+    sign = "-" if weight < 0 else ""
+    magnitude = abs(weight) * factor
+    if unit == "lb:oz":
+        total_ounces = round(magnitude, 1)
+        pounds = int(total_ounces // 16)
+        ounces = round(total_ounces - pounds * 16, 1)
+        if ounces >= 16:
+            pounds += 1
+            ounces = 0.0
+        return f"{sign}{pounds} lb {ounces:.1f} oz"
+
+    displayed_weight = round(magnitude, 1)
+    formatted_weight = (
+        f"{displayed_weight:.0f}"
+        if displayed_weight >= 1000
+        else f"{displayed_weight:.1f}"
+    )
+    return f"{sign}{formatted_weight} {unit}"
+
 
 def build_cmd(i2, i3, *iArr):
     length = len(iArr) + 4
@@ -29,23 +106,77 @@ class Scale:
         self.device_name = device_name
         self.client = None
         self.weight_callback = None
+        self.unit_callback = None
+        self.status_callback = None
         self.connection_callback = None
         self.last_weight = None
-    
-    def _notification_handler(self, characteristic, data: bytearray):
-        if len(data) < 11:
-            return
-        weight = (data[9] * 256 + data[10])
-        if data[8] == 0xb0:
-            weight = weight / 10
-        elif data[8] == 0xa0:
-            weight = weight / 1
-        else:
-            weight = weight / 10
+        self.last_unit = None
+        self.last_unit_code = None
+        self.last_status: ScaleStatus | None = None
+        self.last_status_code = None
+
+    def _set_weight(self, weight: float | None) -> None:
         if weight != self.last_weight:
             self.last_weight = weight
             if self.weight_callback:
                 self.weight_callback(weight)
+
+    def _set_status(self, status: ScaleStatus | None) -> None:
+        if status != self.last_status:
+            self.last_status = status
+            if self.status_callback:
+                self.status_callback(status)
+
+    def _notification_handler(self, characteristic, data: bytearray):
+        if len(data) < 11:
+            return
+
+        unit = UNIT_LABELS.get(data[7])
+        if data[7] != self.last_unit_code:
+            self.last_unit_code = data[7]
+            self.last_unit = unit
+            if self.unit_callback:
+                self.unit_callback(unit)
+            if unit is None:
+                logger.debug("Ignoring unsupported scale unit 0x%02x", data[7])
+
+        status = WEIGHT_STATUSES.get(data[8])
+        if data[8] in OVERWEIGHT_STATUSES:
+            self.last_status_code = data[8]
+            self._set_status(
+                ScaleStatus(
+                    stable=False,
+                    tare=data[8] == 0xA5,
+                    overweight=True,
+                )
+            )
+            self._set_weight(None)
+            return
+
+        if status is None:
+            if data[8] != self.last_status_code:
+                logger.debug("Ignoring unsupported scale status 0x%02x", data[8])
+            self.last_status_code = data[8]
+            self._set_status(None)
+            self._set_weight(None)
+            return
+
+        self.last_status_code = data[8]
+        self._set_status(
+            ScaleStatus(
+                stable=data[8] in STABLE_STATUSES,
+                tare=data[8] in TARE_STATUSES,
+                overweight=False,
+            )
+        )
+        negative, decimal = status
+        weight = int.from_bytes(data[9:11], byteorder="big")
+        if decimal:
+            weight /= 10
+        if negative:
+            weight = -weight
+
+        self._set_weight(weight)
 
     def _disconnected_handler(self, client):
         if self.connection_callback:
@@ -132,6 +263,12 @@ class Scale:
     
     def set_weight_callback(self, callback):
         self.weight_callback = callback
+
+    def set_unit_callback(self, callback):
+        self.unit_callback = callback
+
+    def set_status_callback(self, callback):
+        self.status_callback = callback
 
     def set_connection_callback(self, callback: Callable[[bool], None] | None):
         self.connection_callback = callback

@@ -16,6 +16,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DOMAIN
 from .coordinator import ArboleafScaleCoordinator
+from .scale import format_display_reading
 
 
 async def async_setup_entry(
@@ -23,7 +24,13 @@ async def async_setup_entry(
 ) -> None:
     """Set up the scale's weight sensor."""
     coordinator: ArboleafScaleCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([ArboleafWeightSensor(coordinator, entry)])
+    async_add_entities(
+        [
+            ArboleafWeightSensor(coordinator, entry),
+            ArboleafDisplayUnitSensor(coordinator, entry),
+            ArboleafDisplayReadingSensor(coordinator, entry),
+        ]
+    )
 
 
 class ArboleafWeightSensor(
@@ -53,6 +60,68 @@ class ArboleafWeightSensor(
     def native_value(self) -> float | None:
         """Return the most recent measurement."""
         return self.coordinator.data
+
+    @property
+    def available(self) -> bool:
+        """Only report an available sensor while BLE is connected."""
+        return super().available and self.coordinator.connected
+
+
+class ArboleafDisplayUnitSensor(
+    CoordinatorEntity[ArboleafScaleCoordinator], SensorEntity
+):
+    """Report the unit currently selected on the scale."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Display Unit"
+
+    def __init__(
+        self, coordinator: ArboleafScaleCoordinator, entry: ConfigEntry
+    ) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.data['address']}_display_unit"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.data["address"])},
+            name=entry.data["name"],
+            manufacturer="Arboleaf",
+            model="Smart Scale",
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the unit reported by the scale."""
+        return self.coordinator.unit
+
+    @property
+    def available(self) -> bool:
+        """Only report an available sensor while BLE is connected."""
+        return super().available and self.coordinator.connected
+
+
+class ArboleafDisplayReadingSensor(
+    CoordinatorEntity[ArboleafScaleCoordinator], SensorEntity
+):
+    """Report the measurement formatted in the scale's selected unit."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Display Reading"
+
+    def __init__(
+        self, coordinator: ArboleafScaleCoordinator, entry: ConfigEntry
+    ) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.data['address']}_display_reading"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.data["address"])},
+            name=entry.data["name"],
+            manufacturer="Arboleaf",
+            model="Smart Scale",
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the reading formatted using the selected display unit."""
+        return format_display_reading(self.coordinator.data, self.coordinator.unit)
 
     @property
     def available(self) -> bool:

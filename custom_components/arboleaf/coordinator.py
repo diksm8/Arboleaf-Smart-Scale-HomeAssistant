@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .scale import Scale
+from .scale import Scale, ScaleStatus
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -25,11 +25,23 @@ class ArboleafScaleCoordinator(DataUpdateCoordinator[float | None]):
         )
         self.scale = scale
         self.connected = bool(scale.client and scale.client.is_connected)
+        self.unit = scale.last_unit
+        self.status = scale.last_status
         self.scale.set_weight_callback(self._handle_weight)
+        self.scale.set_unit_callback(self._handle_unit)
+        self.scale.set_status_callback(self._handle_status)
         self.scale.set_connection_callback(self._handle_connection)
 
-    def _handle_weight(self, weight: float) -> None:
+    def _handle_weight(self, weight: float | None) -> None:
         self.async_set_updated_data(weight)
+
+    def _handle_unit(self, unit: str | None) -> None:
+        self.unit = unit
+        self.async_set_updated_data(self.data)
+
+    def _handle_status(self, status: ScaleStatus | None) -> None:
+        self.status = status
+        self.async_set_updated_data(self.data)
 
     def _handle_connection(self, connected: bool) -> None:
         self.connected = connected

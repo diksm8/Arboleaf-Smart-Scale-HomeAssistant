@@ -6,6 +6,9 @@ Low Energy (BLE). Confirmed working with model CK10A.
 ## Features
 
 - Live weight sensor reported in grams.
+- Display Reading sensor formatted in the scale's selected unit.
+- Display Unit sensor reflecting the unit currently selected on the scale.
+- Stable / Not Stable, Tare Active, and Overweight status sensors.
 - Tare button.
 - Setup lists currently available, connectable scales advertising the `QN-KS`
   name for selection, with manual Bluetooth-address entry as a fallback.

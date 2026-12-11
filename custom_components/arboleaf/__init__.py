@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 DOMAIN = "arboleaf"
-PLATFORMS = ("sensor", "button")
+PLATFORMS = ("sensor", "binary_sensor", "button")
 PENDING_SCALES = "pending_scales"
 
 
@@ -57,7 +57,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             )
 
     try:
-        await scale.set_unit("g")
         await scale.set_micromeasure()
         coordinator = ArboleafScaleCoordinator(hass, scale)
     except BleakError as err:
@@ -75,6 +74,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception:
         hass.data[DOMAIN].pop(entry.entry_id, None)
         scale.set_weight_callback(None)
+        scale.set_unit_callback(None)
+        scale.set_status_callback(None)
         await scale.disconnect()
         raise
 
@@ -92,6 +93,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     coordinator = hass.data[DOMAIN].pop(entry.entry_id)
     coordinator.scale.set_weight_callback(None)
+    coordinator.scale.set_unit_callback(None)
+    coordinator.scale.set_status_callback(None)
     coordinator.scale.set_connection_callback(None)
     await coordinator.scale.disconnect()
     return True
